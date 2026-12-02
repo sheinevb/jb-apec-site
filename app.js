@@ -7,7 +7,68 @@
   /* ── Rolagem que toca o vídeo ─────────────────────────────────────────── */
   const cine = document.querySelector(".cine");
   const canvas = cine && cine.querySelector(".cine-canvas");
-  if (cine && canvas && S.frames && S.frames.total) {
+
+  /* ── Hero com imagem fixa: mesma rolagem, movimento de câmera (zoom + deriva) ── */
+  if (cine && canvas && S.hero && S.hero.imagem) {
+    const ctx = canvas.getContext("2d");
+    const H = { ...S.hero, foco: (celular && S.hero.focoCelular) || S.hero.foco };
+    const img = new Image();
+    img.decoding = "async";
+    img.src = H.imagem;
+    const momentos = [...cine.querySelectorAll(".momento")];
+    let atual = 0;
+
+    const desenhar = (p) => {
+      if (!img.complete || !img.naturalWidth) return;
+      const cw = canvas.width, ch = canvas.height;
+      const zoom = 1 + (H.zoom ?? 0.22) * p;                         // aproxima ao rolar
+      const escala = Math.max(cw / img.naturalWidth, ch / img.naturalHeight) * zoom; // "cover"
+      const w = img.naturalWidth * escala, h = img.naturalHeight * escala;
+      // ponto focal (fração da imagem) que fica no centro da tela; desliza de "de" para "ate"
+      const fx = H.foco.de[0] + (H.foco.ate[0] - H.foco.de[0]) * p;
+      const fy = H.foco.de[1] + (H.foco.ate[1] - H.foco.de[1]) * p;
+      let x = cw / 2 - fx * w, y = ch / 2 - fy * h;
+      x = Math.min(0, Math.max(cw - w, x));                         // nunca mostra borda
+      y = Math.min(0, Math.max(ch - h, y));
+      ctx.drawImage(img, x, y, w, h);
+    };
+
+    const ajustar = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(canvas.clientWidth * dpr);
+      canvas.height = Math.round(canvas.clientHeight * dpr);
+      desenhar(atual);
+    };
+    img.onload = () => desenhar(atual);
+
+    const progresso = () => {
+      const r = cine.getBoundingClientRect();
+      const curso = cine.offsetHeight - innerHeight;
+      return Math.min(1, Math.max(0, -r.top / (curso || 1)));
+    };
+    const atualizarMomentos = (p) => {
+      for (const m of momentos) {
+        const de = parseFloat(m.dataset.de || 0), ate = parseFloat(m.dataset.ate || 1);
+        m.classList.toggle("ativo", p >= de && (p < ate || (ate >= 1 && p >= 1)));
+      }
+      cine.classList.toggle("andou", p > 0.02);
+    };
+
+    let ultimo = -1;
+    const quadro = () => {
+      const alvo = progresso();
+      atual += (alvo - atual) * 0.12; // suaviza: sensação de câmera, não de slide
+      if (Math.abs(alvo - atual) < 0.0005) atual = alvo;
+      if (atual !== ultimo) { desenhar(atual); ultimo = atual; }
+      atualizarMomentos(atual);
+      requestAnimationFrame(quadro);
+    };
+
+    addEventListener("resize", ajustar);
+    ajustar();
+    if (reduzir) atualizarMomentos(0);
+    else requestAnimationFrame(quadro);
+  } else if (cine && canvas && S.frames && S.frames.total) {
     const ctx = canvas.getContext("2d");
     const total = S.frames.total;
     const padrao = celular ? S.frames.mobile : S.frames.desktop;
